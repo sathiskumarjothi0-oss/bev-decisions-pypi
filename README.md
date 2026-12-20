@@ -113,6 +113,50 @@ answers to a GPU machine.
 | Contract and policy review | does this clause look unfair to the customer? which policy rule applies? | unfair contract terms; Rules-Bench |
 | Reviews and content moderation | review sentiment, toxic comment? | product reviews; toxic comments |
 
+## Security triage with Beveridge-SecGate
+
+[Beveridge-SecGate-L1](https://huggingface.co/sathiskumarjothi0/Beveridge-SecGate-L1) is a gate fine-tuned from
+Beveridge-Large-C that triages security-scanner findings. It answers the same five typed questions for every finding and
+returns a calibrated probability per answer, so you can automate the confident ones and send the rest to a person. It
+loads with the same `bev.load()` and `decide()` as any other model (Apache-2.0; see the paper for the study behind it).
+
+```python
+import bev
+
+gate = bev.load("sathiskumarjothi0/Beveridge-SecGate-L1")   # CPU is enough
+
+finding = (
+    "Tool: Trivy. Rule: CVE-2023-0001 in libfoo 1.2.0 (fix 1.2.3). "
+    "Severity HIGH, CVSS 7.5. EPSS low. KEV no. "
+    "Asset: a development-only dependency, not internet-exposed."
+)
+
+answers = gate.decide(finding, {   # the paper's exact question wording and option keys
+    "real":      {"type": "noul",   "instructions": "Is this a real issue, not a false positive?"},
+    "reachable": {"type": "noul",   "instructions": "Is it reachable or exploitable in this context (this asset, this exposure)?"},
+    "priority":  {"type": "score",  "instructions": "Priority in context",
+                  "criteria": ["critical", "high", "medium", "low"]},
+    "action":    {"type": "choice", "instructions": "Recommended action",
+                  "criteria": {"fix_now": "fix now", "fix_next_cycle": "fix next cycle", "accept_risk": "accept risk",
+                               "false_positive": "false positive", "escalate_to_human": "escalate to human"}},
+    "human":     {"type": "noul",   "instructions": "Must a human decide?"},
+})
+
+answers["real"]      # {"noul": P(yes), "probabilities": {"true": ..., "false": ...}}
+answers["priority"]  # {"label": ..., "score": ..., "confidence": ..., "probabilities": {...}}
+answers["action"]    # {"choice": ..., "confidence": ..., "probabilities": {...}}
+
+# Automate confident answers, send the rest to a person. The paper's rule-B threshold (0.9021) applies AFTER its
+# validation calibration; the exact routing, with its guards, is vendor/secgate_app/route.py in
+# https://github.com/sathiskumarjothi0-oss/beveridge-secgate-public
+sure, review = bev.gate(answers, threshold=0.90)
+```
+
+The gate was trained on findings in this typed format with these question wordings; keep the wording and option keys
+stable for the best results. Study, thresholds and limitations are in the Beveridge-SecGate paper (it meets its targets
+on familiar targets and routes new asset types to a person). The gate reads scanner output only; it never executes an
+attack, and you run it against systems you own or are authorized to test.
+
 ## Automation examples
 
 Complete scripts you can run and adapt (they use Beveridge-Large-C, so a laptop is enough):
