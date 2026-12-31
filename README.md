@@ -117,8 +117,8 @@ answers to a GPU machine.
 
 [Beveridge-SecGate-L1](https://huggingface.co/sathiskumarjothi0/Beveridge-SecGate-L1) is a gate fine-tuned from
 Beveridge-Large-C that triages security-scanner findings. It answers the same five typed questions for every finding and
-returns a calibrated probability per answer, so you can automate the confident ones and send the rest to a person. It
-loads with the same `bev.load()` and `decide()` as any other model (Apache-2.0; see the paper for the study behind it).
+returns a calibrated probability per answer, so you can automate the confident ones and escalate the rest. It
+loads with the same `bev.load()` and `decide()` as any other model (Apache-2.0; the study is published on alphaXiv).
 
 ```python
 import bev
@@ -131,7 +131,7 @@ finding = (
     "Asset: a development-only dependency, not internet-exposed."
 )
 
-answers = gate.decide(finding, {   # the paper's exact question wording and option keys
+answers = gate.decide(finding, {   # the exact question wording and option keys the gate was trained on
     "real":      {"type": "noul",   "instructions": "Is this a real issue, not a false positive?"},
     "reachable": {"type": "noul",   "instructions": "Is it reachable or exploitable in this context (this asset, this exposure)?"},
     "priority":  {"type": "score",  "instructions": "Priority in context",
@@ -146,15 +146,15 @@ answers["real"]      # {"noul": P(yes), "probabilities": {"true": ..., "false": 
 answers["priority"]  # {"label": ..., "score": ..., "confidence": ..., "probabilities": {...}}
 answers["action"]    # {"choice": ..., "confidence": ..., "probabilities": {...}}
 
-# Automate confident answers, send the rest to a person. The paper's rule-B threshold (0.9021) applies AFTER its
+# Automate confident answers, escalate the rest. The released threshold (0.9021) applies AFTER the gate's
 # validation calibration; the exact routing, with its guards, is vendor/secgate_app/route.py in
 # https://github.com/sathiskumarjothi0-oss/beveridge-secgate-public
 sure, review = bev.gate(answers, threshold=0.90)
 ```
 
 The gate was trained on findings in this typed format with these question wordings; keep the wording and option keys
-stable for the best results. Study, thresholds and limitations are in the Beveridge-SecGate paper (it meets its targets
-on familiar targets and routes new asset types to a person). The gate reads scanner output only; it never executes an
+stable for the best results. On new asset types the gate is less sure and escalates more; the study, thresholds and
+limitations are in the Beveridge-SecGate paper on alphaXiv. The gate reads scanner output only; it never executes an
 attack, and you run it against systems you own or are authorized to test.
 
 ## Automation examples
